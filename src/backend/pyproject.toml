@@ -1,0 +1,62 @@
+[project]
+name = "projet2a"
+version = "0.1.0"
+description = "Gestionnaire de stock"
+readme = "README.md"
+requires-python = ">=3.13"
+
+dependencies = [
+    "fastapi",
+    "uvicorn[standard]",
+    "psycopg2-binary",
+    "pandas",
+    "odfpy",
+    "email-validator",
+    "python-dotenv",
+    "bcrypt",
+    "requests",
+    "bcrypt>=5.0.0",
+]
+
+
+# =============================================
+# Configuration du markdown
+# =============================================
+
+[tool.mdformat]
+number = true
+wrap = 88
+end-of-line = "lf"
+
+# =============================================
+# Configuration des TESTS (Pytest)
+# =============================================
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+testpaths = ["src/backend/tests"]
+
+# =============================================
+# Configuration du LINTER & FORMATTER (Ruff)
+# =============================================
+
+[tool.ruff]
+src = ["."]
+line-length = 88
+target-version = "py313"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "W"]
+ignore = ["B008"]
+
+exclude = [
+    ".git",
+    ".venv",
+    "__pycache__",
+    "dist",
+    "build",
+]
+
+[tool.ruff.format]
+quote-style = "double"
+indent-style = "space"

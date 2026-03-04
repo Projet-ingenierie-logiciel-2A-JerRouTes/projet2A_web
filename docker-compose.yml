@@ -1,0 +1,127 @@
+# Note : La ligne 'version' est supprimée pour éviter le Warning Docker Compose V2.
+
+services:
+  # ============================================================================
+  # SERVICE : BASE DE DONNÉES (Le socle de stockage)
+  # ============================================================================
+  db:
+    # Utilisation d'une version stable de PostgreSQL
+    image: postgres:16
+    container_name: projet2a_postgres
+    
+    # Redémarre automatiquement le conteneur si le PC redémarre ou si le service crash
+    restart: always
+    
+    # ============================================================================
+    # CONFIGURATION DES IDENTIFIANTS (via le .env du backend)
+    # ----------------------------------------------------------------------------
+    # On utilise directement le fichier src/backend/.env pour que :
+    #  - le backend ET la base utilisent exactement les mêmes identifiants
+    #  - il n'y ait plus de dépendance au .env racine
+    #  - Docker Compose n'ait plus à résoudre des ${POSTGRES_*}
+    # ============================================================================
+    env_file:
+      - ./src/backend/.env
+
+    # Expose le port de la base pour pouvoir y accéder depuis un outil comme DBeaver
+    ports:
+      - "5432:5432"
+    
+    volumes:
+      # ============================================================================
+      # PERSISTANCE
+      # ----------------------------------------------------------------------------
+      # Lie un volume Docker au dossier de données de Postgres.
+      # Même après un 'docker compose down', les données restent sauvegardées.
+      # ============================================================================
+      - projet2a_pgdata:/var/lib/postgresql/data
+      
+      # ============================================================================
+      # INITIALISATION AUTOMATIQUE
+      # ----------------------------------------------------------------------------
+      # Chaque fichier .sql dans ./data est exécuté UNIQUEMENT au premier lancement
+      # (quand le volume est vide).
+      # Indispensable pour créer vos tables et insérer les données de test.
+      # ============================================================================
+      - ./src/backend/data:/docker-entrypoint-initdb.d/
+    
+    # ============================================================================
+    # ISOLATION & SÉCURITÉ
+    # ----------------------------------------------------------------------------
+    # On vérifie que Postgres répond correctement avant de déclarer le service
+    # comme "healthy".
+    # Les $$ sont nécessaires pour éviter que Docker Compose ne remplace les
+    # variables trop tôt.
+    # ============================================================================
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DATABASE"]
+      interval: 5s   # Teste toutes les 5 secondes
+      timeout: 5s    # Attend 5 secondes max pour une réponse
+      retries: 10    # Réessaie 10 fois avant de déclarer le service "unhealthy"
+
+  # ============================================================================
+  # SERVICE : BACKEND (L'intelligence en Python FastAPI)
+  # ============================================================================
+  backend:
+    # Docker va chercher le 'Dockerfile' dans le dossier spécifié
+    build: ./src/backend
+    container_name: projet2a_backend
+    restart: always
+    
+    volumes:
+      # MODE DÉVELOPPEMENT : Lie votre code source au dossier /app du conteneur.
+      # Permet de voir vos modifs de code en temps réel sans tout reconstruire.
+      #- ./src/backend:/app
+      - ./src:/app/src
+
+    
+    ports:
+      - "8001:8001"
+    
+    environment:
+      # On utilise le nom du service 'db' comme nom d'hôte (Network Docker).
+      #DATABASE_URL: postgresql://projet_user:projet_pwd@db:5432/projet2a
+      #PYTHONPATH: /app
+      # Docker pioche ces valeurs directement dans ton .env
+      - POSTGRES_HOST
+      - POSTGRES_PORT
+      - POSTGRES_DATABASE
+      - POSTGRES_USER
+      - POSTGRES_PASSWORD
+      - POSTGRES_SCHEMA
+      - PYTHONPATH=/app
+      - INGREDIENTS_ODS_PATH=/app/src/backend/data/ingredients.ods
+    
+    # ORCHESTRATION : Le backend ne démarre QUE quand la DB est déclarée "healthy".
+    depends_on:
+      db:
+        condition: service_healthy
+
+  # ============================================================================
+  # SERVICE : FRONTEND (L'interface en React + Vite)
+  # ============================================================================
+  frontend:
+    build: ./src/frontend
+    container_name: projet2a_frontend
+    restart: always
+    
+    volumes:
+      # Synchronisation du code pour le Hot Reload de Vite
+      #- ./src/frontend:/app
+      - .:/app
+      # Évite que le volume n'écrase les node_modules installés lors du build
+      - /app/node_modules
+    
+    ports:
+      - "3000:80"
+    
+    # Le front dépend du backend pour fonctionner correctement
+    depends_on:
+      - backend
+
+# ==============================================================================
+# SECTION VOLUMES : Déclaration du stockage nommé
+# ==============================================================================
+volumes:
+  # Ce volume est géré par Docker et persiste en dehors du cycle de vie des conteneurs.
+  projet2a_pgdata:

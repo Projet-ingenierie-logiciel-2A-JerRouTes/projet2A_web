@@ -1,0 +1,73 @@
+services:
+
+  # ==============================
+  # Base de données PostgreSQL
+  # ==============================
+  postgres:
+    image: postgres:16
+    container_name: projet2a_postgres
+    restart: always
+
+    environment:
+      POSTGRES_DB: projet2a
+      POSTGRES_USER: projet_user
+      POSTGRES_PASSWORD: projet_password
+
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+
+    ports:
+      - "5432:5432"
+
+
+  # ==============================
+  # Backend FastAPI
+  # ==============================
+  backend:
+    build:
+      context: ./src/backend
+      dockerfile: Dockerfile
+
+    container_name: projet2a_backend
+
+    depends_on:
+      - postgres
+
+    environment:
+      # Connexion base
+      POSTGRES_HOST: postgres
+      POSTGRES_PORT: 5432
+      POSTGRES_DATABASE: projet2a
+      POSTGRES_USER: projet_user
+      POSTGRES_PASSWORD: projet_password
+      POSTGRES_SCHEMA: projet_test_dao
+      INGREDIENTS_ODS_PATH: /app/src/backend/data/ingredients.ods
+
+      # Chemins des fichiers data (dans le container)
+      INGREDIENTS_CSV_PATH: /app/data/ingredients.csv
+      INGREDIENTS_ODS_PATH: /app/data/ingredients.ods
+
+    ports:
+      - "8001:8001"
+
+
+  # ==============================
+  # Frontend React (build + nginx)
+  # ==============================
+  frontend:
+    build:
+      context: ./src/frontend
+      dockerfile: Dockerfile
+
+    container_name: projet2a_frontend
+
+    depends_on:
+      - backend
+
+    ports:
+      - "3000:80"
+
+
+volumes:
+  postgres_data:
+  
